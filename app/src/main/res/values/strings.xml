@@ -1,0 +1,4 @@
+<resources>
+    <string name="app_name">Ratón a Toque</string>
+    <string name="service_desc">Convierte los clics del ratón en toques simulados para juegos que solo aceptan pantalla táctil, como Hearthstone.</string>
+</resources>
