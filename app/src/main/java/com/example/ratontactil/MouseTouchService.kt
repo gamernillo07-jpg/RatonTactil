@@ -3,19 +3,18 @@ package com.example.ratontactil
 import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.GestureDescription
 import android.graphics.Path
-import android.graphics.PixelFormat
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
-import android.view.Gravity
+import android.view.InputDevice
 import android.view.MotionEvent
-import android.view.View
-import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
+import android.widget.Toast
 
 /**
- * Pone una capa transparente a pantalla completa que recibe los clics del ratón
- * y los reenvía al juego como gestos táctiles (toque, mantener y arrastrar).
- * Clic derecho = botón Atrás (en Hearthstone cancela acciones).
+ * Observa los eventos del ratón (Android 14+) y los reenvía como toques simulados.
+ * No usa ninguna capa sobre la pantalla, así que no puede bloquear el dispositivo.
+ * Clic derecho = botón Atrás.
  */
 class MouseTouchService : AccessibilityService() {
 
@@ -31,9 +30,8 @@ class MouseTouchService : AccessibilityService() {
     }
 
     private val handler = Handler(Looper.getMainLooper())
-    private lateinit var wm: WindowManager
-    private var overlay: View? = null
     private var lastPkg: String? = null
+    private var announced = false
 
     // --- estado del gesto ---
     private var stroke: GestureDescription.StrokeDescription? = null
@@ -50,8 +48,9 @@ class MouseTouchService : AccessibilityService() {
     override fun onServiceConnected() {
         super.onServiceConnected()
         instance = this
-        wm = getSystemService(WINDOW_SERVICE) as WindowManager
-        refresh()
+        if (Build.VERSION.SDK_INT >= 34) {
+            setObservedMotionSources(InputDevice.SOURCE_MOUSE)
+        }
     }
 
     override fun onAccessibilityEvent(e: AccessibilityEvent) {
@@ -59,65 +58,36 @@ class MouseTouchService : AccessibilityService() {
         val pkg = e.packageName?.toString() ?: return
         if (pkg == packageName || pkg == "com.android.systemui" || pkg.contains("inputmethod")) return
         lastPkg = pkg
-        refresh()
     }
 
     override fun onInterrupt() {}
 
     override fun onUnbind(intent: android.content.Intent?): Boolean {
-        hideOverlay()
         instance = null
         return super.onUnbind(intent)
     }
 
-    /** Se llama al cambiar de app o al tocar los ajustes en la pantalla principal. */
-    fun refresh() {
+    /** Se mantiene para que la pantalla principal pueda llamarla. */
+    fun refresh() {}
+
+    private fun shouldAct(): Boolean {
         val p = getSharedPreferences(PREFS, MODE_PRIVATE)
         val enabled = p.getBoolean(KEY_ENABLED, true)
         val always = p.getBoolean(KEY_ALWAYS, false)
-        if (enabled && (always || lastPkg == HEARTHSTONE)) showOverlay() else hideOverlay()
+        return enabled && (always || lastPkg == HEARTHSTONE)
     }
 
-    private fun showOverlay() {
-        if (overlay != null) return
-        val v = object : View(this) {
-            override fun onTouchEvent(e: MotionEvent): Boolean {
-                handleTouch(e)
-                return true
+    override fun onMotionEvent(e: MotionEvent) {
+        if (!announced) {
+            announced = true
+            handler.post {
+                Toast.makeText(this, "Ratón detectado ✔", Toast.LENGTH_SHORT).show()
             }
         }
-        val lp = WindowManager.LayoutParams(
-            WindowManager.LayoutParams.MATCH_PARENT,
-            WindowManager.LayoutParams.MATCH_PARENT,
-            WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
-                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
-                WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
-            PixelFormat.TRANSLUCENT
-        )
-        lp.gravity = Gravity.TOP or Gravity.START
-        lp.layoutInDisplayCutoutMode =
-            WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
-        try {
-            wm.addView(v, lp)
-            overlay = v
-        } catch (_: Exception) {
-        }
-    }
-
-    private fun hideOverlay() {
-        overlay?.let {
-            try { wm.removeView(it) } catch (_: Exception) {}
-        }
-        overlay = null
-    }
-
-    private fun handleTouch(e: MotionEvent) {
-        val mouse = e.getToolType(0) == MotionEvent.TOOL_TYPE_MOUSE
+        if (!shouldAct()) return
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
-                if (mouse && (e.buttonState and MotionEvent.BUTTON_PRIMARY) == 0) {
-                    // botón derecho / central: Atrás
+                if ((e.buttonState and MotionEvent.BUTTON_PRIMARY) == 0) {
                     if ((e.buttonState and MotionEvent.BUTTON_SECONDARY) != 0) {
                         performGlobalAction(GLOBAL_ACTION_BACK)
                     }
