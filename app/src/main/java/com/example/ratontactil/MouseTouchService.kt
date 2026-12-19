@@ -22,7 +22,6 @@ class MouseTouchService : AccessibilityService() {
         const val PREFS = "prefs"
         const val KEY_ENABLED = "enabled"
         const val KEY_ALWAYS = "always"
-        const val HEARTHSTONE = "com.blizzard.wtcg.hearthstone"
         private const val SEG = 40L // ms por segmento de arrastre
 
         @Volatile
@@ -30,7 +29,6 @@ class MouseTouchService : AccessibilityService() {
     }
 
     private val handler = Handler(Looper.getMainLooper())
-    private var lastPkg: String? = null
     private var announced = false
 
     // --- estado del gesto ---
@@ -55,12 +53,7 @@ class MouseTouchService : AccessibilityService() {
         }
     }
 
-    override fun onAccessibilityEvent(e: AccessibilityEvent) {
-        if (e.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return
-        val pkg = e.packageName?.toString() ?: return
-        if (pkg == packageName || pkg == "com.android.systemui" || pkg.contains("inputmethod")) return
-        lastPkg = pkg
-    }
+    override fun onAccessibilityEvent(e: AccessibilityEvent) {}
 
     override fun onInterrupt() {}
 
@@ -74,9 +67,7 @@ class MouseTouchService : AccessibilityService() {
 
     private fun shouldAct(): Boolean {
         val p = getSharedPreferences(PREFS, MODE_PRIVATE)
-        val enabled = p.getBoolean(KEY_ENABLED, true)
-        val always = p.getBoolean(KEY_ALWAYS, false)
-        return enabled && (always || lastPkg == HEARTHSTONE)
+        return p.getBoolean(KEY_ENABLED, true)
     }
 
     override fun onMotionEvent(e: MotionEvent) {
