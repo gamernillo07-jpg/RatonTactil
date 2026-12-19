@@ -49,7 +49,9 @@ class MouseTouchService : AccessibilityService() {
         super.onServiceConnected()
         instance = this
         if (Build.VERSION.SDK_INT >= 34) {
-            setObservedMotionSources(InputDevice.SOURCE_MOUSE)
+            val info = serviceInfo
+            info.motionEventSources = InputDevice.SOURCE_MOUSE
+            serviceInfo = info
         }
     }
 
